@@ -1,0 +1,1048 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>🎬 IMDb Top 250 Dashboard</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Space+Grotesk:wght@400;500;600;700&display=swap');
+
+  :root {
+    --bg:       #07080f;
+    --surface:  #0d0f1c;
+    --card:     #111425;
+    --border:   rgba(255,255,255,0.07);
+    --yellow:   #f5c518;
+    --cyan:     #00e5ff;
+    --purple:   #a855f7;
+    --pink:     #f43f8e;
+    --green:    #22d3a5;
+    --orange:   #fb923c;
+    --text:     #e8eaf0;
+    --muted:    #5a6282;
+    --radius:   16px;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Inter', sans-serif;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* ── ANIMATED BG ── */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background:
+      radial-gradient(ellipse 60% 40% at 20% 10%, rgba(168,85,247,0.12) 0%, transparent 60%),
+      radial-gradient(ellipse 50% 35% at 80% 80%, rgba(0,229,255,0.10) 0%, transparent 55%),
+      radial-gradient(ellipse 40% 30% at 60% 30%, rgba(245,197,24,0.07) 0%, transparent 50%);
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  /* ── HEADER ── */
+  header {
+    position: relative;
+    z-index: 10;
+    padding: 32px 40px 24px;
+    border-bottom: 1px solid var(--border);
+    background: rgba(7,8,15,0.85);
+    backdrop-filter: blur(12px);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+    flex-wrap: wrap;
+  }
+
+  .logo {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+
+  .logo-icon {
+    width: 52px; height: 52px;
+    background: var(--yellow);
+    border-radius: 14px;
+    display: grid;
+    place-items: center;
+    font-size: 26px;
+    box-shadow: 0 0 30px rgba(245,197,24,0.4);
+  }
+
+  .logo-text h1 {
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 1.6rem;
+    font-weight: 700;
+    letter-spacing: -0.5px;
+    background: linear-gradient(135deg, #f5c518 0%, #fb923c 50%, #f43f8e 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+
+  .logo-text p {
+    color: var(--muted);
+    font-size: 0.78rem;
+    margin-top: 2px;
+    font-weight: 400;
+  }
+
+  /* Upload zone */
+  .upload-zone {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+
+  .upload-btn {
+    background: linear-gradient(135deg, var(--purple), var(--pink));
+    color: white;
+    border: none;
+    padding: 10px 22px;
+    border-radius: 10px;
+    font-size: 0.88rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    box-shadow: 0 0 20px rgba(168,85,247,0.35);
+  }
+
+  .upload-btn:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 0 30px rgba(168,85,247,0.55);
+  }
+
+  #fileInput { display: none; }
+
+  .file-status {
+    font-size: 0.8rem;
+    color: var(--muted);
+    max-width: 220px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .file-status.loaded { color: var(--green); }
+
+  /* ── MAIN ── */
+  main {
+    position: relative;
+    z-index: 1;
+    max-width: 1500px;
+    margin: 0 auto;
+    padding: 32px 32px 60px;
+  }
+
+  /* ── STAT CARDS ── */
+  .stats-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 16px;
+    margin-bottom: 32px;
+  }
+
+  .stat-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 22px 20px;
+    position: relative;
+    overflow: hidden;
+    transition: transform 0.2s, box-shadow 0.2s;
+  }
+
+  .stat-card::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 3px;
+    background: var(--accent-color);
+  }
+
+  .stat-card:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 12px 40px rgba(0,0,0,0.4);
+  }
+
+  .stat-card .icon {
+    font-size: 1.6rem;
+    margin-bottom: 12px;
+  }
+
+  .stat-card .value {
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 2rem;
+    font-weight: 700;
+    color: var(--accent-color);
+    line-height: 1;
+  }
+
+  .stat-card .label {
+    color: var(--muted);
+    font-size: 0.78rem;
+    margin-top: 6px;
+    font-weight: 500;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+
+  /* ── CHARTS GRID ── */
+  .charts-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 20px;
+    margin-bottom: 24px;
+  }
+
+  .charts-grid-3 {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 20px;
+    margin-bottom: 24px;
+  }
+
+  @media (max-width: 1100px) {
+    .charts-grid, .charts-grid-3 { grid-template-columns: 1fr; }
+  }
+
+  .chart-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 24px;
+    position: relative;
+  }
+
+  .chart-card.wide { grid-column: span 2; }
+  @media (max-width: 1100px) { .chart-card.wide { grid-column: span 1; } }
+
+  .chart-card h3 {
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 0.95rem;
+    font-weight: 600;
+    color: var(--text);
+    margin-bottom: 4px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .chart-card .subtitle {
+    color: var(--muted);
+    font-size: 0.75rem;
+    margin-bottom: 20px;
+  }
+
+  .chart-wrap {
+    position: relative;
+    height: 260px;
+  }
+
+  .chart-wrap.tall { height: 320px; }
+
+  /* ── TABLE ── */
+  .table-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 24px;
+    margin-bottom: 24px;
+  }
+
+  .table-controls {
+    display: flex;
+    gap: 12px;
+    margin-bottom: 20px;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+
+  .search-box {
+    flex: 1;
+    min-width: 220px;
+    background: rgba(255,255,255,0.05);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 10px 16px;
+    color: var(--text);
+    font-family: 'Inter', sans-serif;
+    font-size: 0.88rem;
+    outline: none;
+    transition: border-color 0.2s;
+  }
+
+  .search-box:focus { border-color: var(--yellow); }
+  .search-box::placeholder { color: var(--muted); }
+
+  .filter-select {
+    background: rgba(255,255,255,0.05);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 10px 14px;
+    color: var(--text);
+    font-family: 'Inter', sans-serif;
+    font-size: 0.85rem;
+    outline: none;
+    cursor: pointer;
+    appearance: none;
+    padding-right: 32px;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%235a6282' d='M6 8L1 3h10z'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 12px center;
+  }
+
+  .table-wrap { overflow-x: auto; }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.87rem;
+  }
+
+  thead th {
+    text-align: left;
+    padding: 10px 14px;
+    color: var(--muted);
+    font-size: 0.75rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    border-bottom: 1px solid var(--border);
+    white-space: nowrap;
+    cursor: pointer;
+    user-select: none;
+    transition: color 0.15s;
+  }
+
+  thead th:hover { color: var(--yellow); }
+
+  tbody tr {
+    border-bottom: 1px solid rgba(255,255,255,0.04);
+    transition: background 0.15s;
+  }
+
+  tbody tr:hover { background: rgba(255,255,255,0.04); }
+
+  tbody td {
+    padding: 11px 14px;
+    vertical-align: middle;
+  }
+
+  .rank-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px; height: 32px;
+    border-radius: 8px;
+    font-family: 'Space Grotesk', sans-serif;
+    font-weight: 700;
+    font-size: 0.82rem;
+  }
+
+  .rank-1  { background: linear-gradient(135deg,#f5c518,#fb923c); color:#000; }
+  .rank-2  { background: linear-gradient(135deg,#94a3b8,#64748b); color:#000; }
+  .rank-3  { background: linear-gradient(135deg,#cd7f32,#a0522d); color:#fff; }
+  .rank-top { background: rgba(245,197,24,0.15); color: var(--yellow); }
+  .rank-mid { background: rgba(90,98,130,0.2); color: var(--muted); }
+
+  .title-cell { font-weight: 600; color: var(--text); max-width: 300px; }
+  .year-cell, .dur-cell { color: var(--muted); font-size: 0.82rem; }
+
+  .rating-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    background: rgba(245,197,24,0.12);
+    color: var(--yellow);
+    border-radius: 20px;
+    padding: 3px 10px;
+    font-weight: 700;
+    font-size: 0.85rem;
+    white-space: nowrap;
+  }
+
+  .rating-bar-wrap {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .rating-bar {
+    height: 5px;
+    border-radius: 99px;
+    background: linear-gradient(90deg, var(--yellow), var(--orange));
+    min-width: 4px;
+    transition: width 0.3s;
+  }
+
+  .votes-cell { color: var(--muted); font-size: 0.82rem; }
+
+  .pagination {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: 18px;
+    font-size: 0.83rem;
+    color: var(--muted);
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .page-btns { display: flex; gap: 6px; }
+
+  .page-btn {
+    background: rgba(255,255,255,0.06);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 6px 12px;
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: 0.82rem;
+    transition: all 0.15s;
+  }
+
+  .page-btn:hover, .page-btn.active {
+    background: var(--yellow);
+    color: #000;
+    border-color: var(--yellow);
+  }
+
+  .page-btn:disabled {
+    opacity: 0.35;
+    cursor: not-allowed;
+  }
+
+  /* ── EMPTY STATE ── */
+  .empty-state {
+    text-align: center;
+    padding: 80px 20px;
+    color: var(--muted);
+  }
+
+  .empty-state .big-icon { font-size: 4rem; margin-bottom: 16px; opacity: 0.5; }
+  .empty-state h2 { font-size: 1.3rem; margin-bottom: 8px; color: var(--text); }
+  .empty-state p { font-size: 0.9rem; max-width: 400px; margin: 0 auto 24px; line-height: 1.6; }
+
+  .demo-btn {
+    background: linear-gradient(135deg, var(--yellow), var(--orange));
+    border: none;
+    color: #000;
+    padding: 12px 28px;
+    border-radius: 10px;
+    font-weight: 700;
+    font-size: 0.9rem;
+    cursor: pointer;
+    transition: all 0.2s;
+    box-shadow: 0 0 20px rgba(245,197,24,0.3);
+  }
+
+  .demo-btn:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 0 30px rgba(245,197,24,0.5);
+  }
+
+  /* ── TOAST ── */
+  .toast {
+    position: fixed;
+    bottom: 28px; right: 28px;
+    background: var(--card);
+    border: 1px solid var(--green);
+    color: var(--green);
+    padding: 12px 20px;
+    border-radius: 12px;
+    font-size: 0.88rem;
+    font-weight: 600;
+    z-index: 999;
+    opacity: 0;
+    transform: translateY(16px);
+    transition: all 0.3s;
+    pointer-events: none;
+    box-shadow: 0 0 24px rgba(34,211,165,0.25);
+  }
+
+  .toast.show { opacity: 1; transform: translateY(0); }
+
+  /* ── DECADE DONUT ── */
+  .donut-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 14px;
+  }
+
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.75rem;
+    color: var(--muted);
+  }
+
+  .legend-dot {
+    width: 10px; height: 10px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+
+  /* ── GLOW ACCENTS ── */
+  .glow-yellow { box-shadow: 0 0 24px rgba(245,197,24,0.18); }
+  .glow-purple { box-shadow: 0 0 24px rgba(168,85,247,0.18); }
+  .glow-cyan   { box-shadow: 0 0 24px rgba(0,229,255,0.18); }
+  .glow-pink   { box-shadow: 0 0 24px rgba(244,63,142,0.18); }
+  .glow-green  { box-shadow: 0 0 24px rgba(34,211,165,0.18); }
+
+  .tag {
+    display: inline-block;
+    font-size: 0.68rem;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 99px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    margin-left: 6px;
+  }
+
+  .tag-yellow { background: rgba(245,197,24,0.15); color: var(--yellow); }
+  .tag-purple { background: rgba(168,85,247,0.15); color: var(--purple); }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    <div class="logo-icon">🎬</div>
+    <div class="logo-text">
+      <h1>IMDb Top 250 Dashboard</h1>
+      <p>Interactive analytics · Powered by Selenium scraper</p>
+    </div>
+  </div>
+  <div class="upload-zone">
+    <span class="file-status" id="fileStatus">No CSV loaded — load your scraped file</span>
+    <button class="upload-btn" onclick="document.getElementById('fileInput').click()">
+      📂 Load CSV
+    </button>
+    <input type="file" id="fileInput" accept=".csv" />
+  </div>
+</header>
+
+<main id="mainContent">
+  <!-- Empty state -->
+  <div class="empty-state" id="emptyState">
+    <div class="big-icon">🎞️</div>
+    <h2>No data loaded yet</h2>
+    <p>Run <code style="color:var(--yellow);background:rgba(245,197,24,0.1);padding:2px 7px;border-radius:5px">python scraper.py</code>, then click <strong>Load CSV</strong> to visualize your scraped data.<br><br>Or try the demo with sample data to preview the dashboard.</p>
+    <button class="demo-btn" onclick="loadDemoData()">▶ Load Demo Data</button>
+  </div>
+
+  <!-- Dashboard (hidden until data loaded) -->
+  <div id="dashboard" style="display:none">
+
+    <!-- Stats -->
+    <div class="stats-grid" id="statsGrid"></div>
+
+    <!-- Row 1: Rating dist + Decade donut -->
+    <div class="charts-grid">
+      <div class="chart-card glow-yellow">
+        <h3>⭐ Rating Distribution</h3>
+        <p class="subtitle">How ratings spread across all 250 films</p>
+        <div class="chart-wrap"><canvas id="ratingChart"></canvas></div>
+      </div>
+      <div class="chart-card glow-purple">
+        <h3>📅 Movies by Decade</h3>
+        <p class="subtitle">Which era produced the most classics?</p>
+        <div class="chart-wrap"><canvas id="decadeChart"></canvas></div>
+        <div class="donut-legend" id="decadeLegend"></div>
+      </div>
+    </div>
+
+    <!-- Row 2: Top 10 + Votes vs Rating -->
+    <div class="charts-grid">
+      <div class="chart-card glow-cyan">
+        <h3>🏆 Top 10 Highest Rated</h3>
+        <p class="subtitle">The cream of the crop</p>
+        <div class="chart-wrap tall"><canvas id="top10Chart"></canvas></div>
+      </div>
+      <div class="chart-card glow-pink">
+        <h3>🗳️ Votes vs Rating</h3>
+        <p class="subtitle">Popularity vs critical acclaim</p>
+        <div class="chart-wrap tall"><canvas id="scatterChart"></canvas></div>
+      </div>
+    </div>
+
+    <!-- Row 3: Duration + Year trend -->
+    <div class="charts-grid-3">
+      <div class="chart-card glow-green">
+        <h3>⏱️ Runtime Distribution</h3>
+        <p class="subtitle">Film lengths across the list</p>
+        <div class="chart-wrap"><canvas id="durationChart"></canvas></div>
+      </div>
+      <div class="chart-card" style="grid-column: span 2;" id="yearTrendCard">
+        <h3>📈 Average Rating by Year <span class="tag tag-yellow">TREND</span></h3>
+        <p class="subtitle">How critical reception has evolved over the decades</p>
+        <div class="chart-wrap"><canvas id="yearTrendChart"></canvas></div>
+      </div>
+    </div>
+
+    <!-- Table -->
+    <div class="table-card">
+      <h3 style="font-family:'Space Grotesk',sans-serif;font-size:1rem;font-weight:600;margin-bottom:4px;">
+        🎥 Full Movie List <span class="tag tag-purple" id="tableCountTag"></span>
+      </h3>
+      <p class="subtitle" style="color:var(--muted);font-size:0.78rem;margin-bottom:16px;">
+        Click column headers to sort · Search by title · Filter by decade
+      </p>
+      <div class="table-controls">
+        <input class="search-box" type="text" id="searchBox" placeholder="🔍  Search movies by title…" oninput="applyFilters()">
+        <select class="filter-select" id="decadeFilter" onchange="applyFilters()">
+          <option value="">All Decades</option>
+        </select>
+        <select class="filter-select" id="ratingFilter" onchange="applyFilters()">
+          <option value="">All Ratings</option>
+          <option value="9">9.0+</option>
+          <option value="8.5">8.5+</option>
+          <option value="8">8.0+</option>
+        </select>
+      </div>
+      <div class="table-wrap">
+        <table id="movieTable">
+          <thead>
+            <tr>
+              <th onclick="sortTable('Rank')">#</th>
+              <th onclick="sortTable('Title')">Title ↕</th>
+              <th onclick="sortTable('Year')">Year ↕</th>
+              <th>Runtime</th>
+              <th onclick="sortTable('Rating')">Rating ↕</th>
+              <th>Rating Bar</th>
+              <th onclick="sortTable('Votes')">Votes ↕</th>
+            </tr>
+          </thead>
+          <tbody id="tableBody"></tbody>
+        </table>
+      </div>
+      <div class="pagination">
+        <span id="pageInfo">Showing — movies</span>
+        <div class="page-btns" id="pageBtns"></div>
+      </div>
+    </div>
+
+  </div><!-- /#dashboard -->
+</main>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// ── State ──────────────────────────────────────────────────────────────────────
+let allMovies = [];
+let filteredMovies = [];
+let sortKey = 'Rank';
+let sortAsc = true;
+let currentPage = 1;
+const PAGE_SIZE = 25;
+let charts = {};
+
+// ── CSV Load ────────────────────────────────────────────────────────────────────
+document.getElementById('fileInput').addEventListener('change', e => {
+  const file = e.target.files[0];
+  if (!file) return;
+  Papa.parse(file, {
+    header: true,
+    skipEmptyLines: true,
+    complete: res => {
+      loadData(res.data, file.name);
+    }
+  });
+});
+
+function loadData(data, name) {
+  allMovies = data.map(m => ({
+    ...m,
+    Rank: parseInt(m.Rank) || 0,
+    Rating: parseFloat(m.Rating) || 0,
+    Year: parseInt(m.Year) || 0,
+    Votes: m.Votes || '0',
+    VotesNum: parseVotes(m.Votes),
+    DurationMins: parseDuration(m.Duration)
+  }));
+  document.getElementById('fileStatus').textContent = `✅ ${name}`;
+  document.getElementById('fileStatus').className = 'file-status loaded';
+  document.getElementById('emptyState').style.display = 'none';
+  document.getElementById('dashboard').style.display = 'block';
+  initDashboard();
+  showToast(`Loaded ${allMovies.length} movies!`);
+}
+
+function parseVotes(v) {
+  if (!v) return 0;
+  v = v.toString().replace(/[^0-9KMk.]/g,'');
+  if (v.toUpperCase().includes('M')) return parseFloat(v)*1e6;
+  if (v.toUpperCase().includes('K')) return parseFloat(v)*1e3;
+  return parseFloat(v) || 0;
+}
+
+function parseDuration(d) {
+  if (!d) return 0;
+  const h = d.match(/(\d+)h/); const m = d.match(/(\d+)m/);
+  return (h ? parseInt(h[1])*60 : 0) + (m ? parseInt(m[1]) : 0);
+}
+
+// ── Demo Data ──────────────────────────────────────────────────────────────────
+function loadDemoData() {
+  const titles = [
+    ["The Shawshank Redemption","1994","2h 22m","9.3","2.9M"],
+    ["The Godfather","1972","2h 55m","9.2","2.0M"],
+    ["The Dark Knight","2008","2h 32m","9.0","2.8M"],
+    ["The Godfather Part II","1974","3h 22m","9.0","1.4M"],
+    ["12 Angry Men","1957","1h 36m","9.0","850K"],
+    ["Schindler's List","1993","3h 15m","9.0","1.5M"],
+    ["The Lord of the Rings: The Return of the King","2003","3h 21m","9.0","1.9M"],
+    ["Pulp Fiction","1994","2h 34m","8.9","2.2M"],
+    ["The Lord of the Rings: The Fellowship of the Ring","2001","2h 58m","8.9","1.9M"],
+    ["The Good the Bad and the Ugly","1966","2h 58m","8.8","780K"],
+    ["Forrest Gump","1994","2h 22m","8.8","2.1M"],
+    ["Fight Club","1999","2h 19m","8.8","2.2M"],
+    ["Inception","2010","2h 28m","8.8","2.5M"],
+    ["The Lord of the Rings: The Two Towers","2002","2h 59m","8.8","1.7M"],
+    ["The Matrix","1999","2h 16m","8.7","2.0M"],
+    ["Goodfellas","1990","2h 25m","8.7","1.3M"],
+    ["One Flew Over the Cuckoo's Nest","1975","2h 13m","8.7","1.1M"],
+    ["Se7en","1995","2h 7m","8.6","1.7M"],
+    ["Seven Samurai","1954","3h 27m","8.6","370K"],
+    ["It's a Wonderful Life","1946","2h 10m","8.6","470K"],
+    ["The Silence of the Lambs","1991","1h 58m","8.6","1.5M"],
+    ["Saving Private Ryan","1998","2h 49m","8.6","1.5M"],
+    ["City of God","2002","2h 10m","8.6","810K"],
+    ["Interstellar","2014","2h 49m","8.6","2.2M"],
+    ["Life is Beautiful","1997","1h 56m","8.6","780K"],
+    ["Spirited Away","2001","2h 5m","8.6","820K"],
+    ["The Green Mile","1999","3h 9m","8.6","1.3M"],
+    ["Parasite","2019","2h 12m","8.5","900K"],
+    ["Léon: The Professional","1994","1h 50m","8.5","1.3M"],
+    ["The Pianist","2002","2h 30m","8.5","850K"],
+    ["Schindler List","1993","3h 15m","8.5","1.5M"],
+    ["Gladiator","2000","2h 35m","8.5","1.5M"],
+    ["The Departed","2006","2h 31m","8.5","1.4M"],
+    ["Whiplash","2014","1h 47m","8.5","900K"],
+    ["The Prestige","2006","2h 10m","8.5","1.4M"],
+    ["Casablanca","1942","1h 42m","8.5","620K"],
+    ["Harakiri","1962","2h 13m","8.5","110K"],
+    ["The Usual Suspects","1995","1h 46m","8.5","1.1M"],
+    ["Rear Window","1954","1h 52m","8.5","530K"],
+    ["Cinema Paradiso","1988","2h 35m","8.5","310K"],
+    ["Once Upon a Time in the West","1968","2h 45m","8.5","360K"],
+    ["American History X","1998","1h 59m","8.5","1.1M"],
+    ["Alien","1979","1h 57m","8.5","910K"],
+    ["Apocalypse Now","1979","2h 27m","8.4","710K"],
+    ["Memento","2000","1h 53m","8.4","1.2M"],
+    ["Raiders of the Lost Ark","1981","1h 55m","8.4","1.0M"],
+    ["WALL·E","2008","1h 38m","8.4","1.1M"],
+    ["Avengers: Infinity War","2018","2h 29m","8.4","1.2M"],
+    ["The Dark Knight Rises","2012","2h 44m","8.4","1.6M"],
+    ["Coco","2017","1h 45m","8.4","640K"],
+  ];
+  const demo = titles.map((t,i) => ({
+    Rank: i+1, Title: t[0], Year: parseInt(t[1]), Duration: t[2],
+    Rating: parseFloat(t[3]), Votes: t[4], VotesNum: parseVotes(t[4]),
+    DurationMins: parseDuration(t[2])
+  }));
+  // Pad to 250 with generated data
+  const years=[1942,1950,1960,1966,1968,1972,1975,1979,1981,1985,1990,1994,1997,1999,2000,2001,2002,2006,2008,2010,2012,2014,2017,2018,2019,2020,2021,2022];
+  for(let i=demo.length+1;i<=250;i++){
+    const yr=years[Math.floor(Math.random()*years.length)];
+    const rat=+(8.0+Math.random()*0.4).toFixed(1);
+    const dur=90+Math.floor(Math.random()*90);
+    const hh=Math.floor(dur/60), mm=dur%60;
+    demo.push({Rank:i,Title:`Classic Film #${i}`,Year:yr,Duration:`${hh}h ${mm}m`,
+      Rating:rat,Votes:`${Math.floor(200+Math.random()*800)}K`,
+      VotesNum:Math.floor((200+Math.random()*800)*1000),DurationMins:dur});
+  }
+  allMovies=demo;
+  document.getElementById('fileStatus').textContent='✅ Demo data (250 movies)';
+  document.getElementById('fileStatus').className='file-status loaded';
+  document.getElementById('emptyState').style.display='none';
+  document.getElementById('dashboard').style.display='block';
+  initDashboard();
+  showToast('Demo data loaded — 250 movies!');
+}
+
+// ── Dashboard Init ──────────────────────────────────────────────────────────────
+function initDashboard() {
+  renderStats();
+  renderDecadeFilter();
+  filteredMovies = [...allMovies];
+  renderTable();
+  renderCharts();
+}
+
+// ── Stats ───────────────────────────────────────────────────────────────────────
+function renderStats() {
+  const ratings = allMovies.map(m=>m.Rating).filter(r=>r>0);
+  const avgRating = (ratings.reduce((a,b)=>a+b,0)/ratings.length).toFixed(2);
+  const maxRating = Math.max(...ratings).toFixed(1);
+  const decades = [...new Set(allMovies.map(m=>Math.floor(m.Year/10)*10))].length;
+  const totalVotes = allMovies.reduce((a,m)=>a+m.VotesNum,0);
+
+  const stats = [
+    { icon:'🎬', value: allMovies.length,         label:'Total Movies',     color:'var(--yellow)' },
+    { icon:'⭐', value: avgRating,                 label:'Avg IMDb Rating',  color:'var(--orange)' },
+    { icon:'🏆', value: maxRating,                 label:'Highest Rating',   color:'var(--green)'  },
+    { icon:'📅', value: decades,                   label:'Decades Covered',  color:'var(--purple)' },
+    { icon:'🗳️', value: fmtNum(totalVotes),        label:'Total Votes',      color:'var(--cyan)'   },
+    { icon:'🎞️', value: allMovies.length > 0 ? Math.min(...allMovies.map(m=>m.Year).filter(y=>y>0)) : '—', label:'Oldest Film Year', color:'var(--pink)' },
+  ];
+
+  document.getElementById('statsGrid').innerHTML = stats.map(s=>`
+    <div class="stat-card" style="--accent-color:${s.color}">
+      <div class="icon">${s.icon}</div>
+      <div class="value">${s.value}</div>
+      <div class="label">${s.label}</div>
+    </div>
+  `).join('');
+}
+
+function fmtNum(n) {
+  if(n>=1e9) return (n/1e9).toFixed(1)+'B';
+  if(n>=1e6) return (n/1e6).toFixed(1)+'M';
+  if(n>=1e3) return (n/1e3).toFixed(0)+'K';
+  return n.toString();
+}
+
+// ── Decade Filter ───────────────────────────────────────────────────────────────
+function renderDecadeFilter() {
+  const decades = [...new Set(allMovies.map(m=>Math.floor(m.Year/10)*10))].sort();
+  const sel = document.getElementById('decadeFilter');
+  sel.innerHTML = '<option value="">All Decades</option>' +
+    decades.map(d=>`<option value="${d}">${d}s</option>`).join('');
+}
+
+// ── Table ───────────────────────────────────────────────────────────────────────
+function applyFilters() {
+  const q = document.getElementById('searchBox').value.toLowerCase();
+  const dec = document.getElementById('decadeFilter').value;
+  const rat = parseFloat(document.getElementById('ratingFilter').value)||0;
+
+  filteredMovies = allMovies.filter(m => {
+    const matchQ = !q || m.Title.toLowerCase().includes(q);
+    const matchD = !dec || Math.floor(m.Year/10)*10 == dec;
+    const matchR = !rat || m.Rating >= rat;
+    return matchQ && matchD && matchR;
+  });
+
+  document.getElementById('tableCountTag').textContent = `${filteredMovies.length} results`;
+  currentPage = 1;
+  renderTable();
+}
+
+function sortTable(key) {
+  if(sortKey===key) sortAsc=!sortAsc; else { sortKey=key; sortAsc=true; }
+  filteredMovies.sort((a,b)=>{
+    let av=a[key], bv=b[key];
+    if(typeof av==='string') { av=av.toLowerCase(); bv=bv.toLowerCase(); }
+    return sortAsc ? (av>bv?1:-1) : (av<bv?1:-1);
+  });
+  renderTable();
+}
+
+function renderTable() {
+  const start=(currentPage-1)*PAGE_SIZE, end=start+PAGE_SIZE;
+  const page=filteredMovies.slice(start,end);
+  const maxRating=9.3;
+
+  document.getElementById('tableBody').innerHTML = page.map(m=>{
+    const r=m.Rank;
+    const rankClass = r===1?'rank-1':r===2?'rank-2':r===3?'rank-3':r<=25?'rank-top':'rank-mid';
+    const barW = Math.round((m.Rating/maxRating)*100);
+    return `<tr>
+      <td><span class="rank-badge ${rankClass}">${r}</span></td>
+      <td class="title-cell">${m.Title}</td>
+      <td class="year-cell">${m.Year||'—'}</td>
+      <td class="dur-cell">${m.Duration||'—'}</td>
+      <td><span class="rating-pill">⭐ ${m.Rating||'—'}</span></td>
+      <td><div class="rating-bar-wrap"><div class="rating-bar" style="width:${barW}%"></div><span style="font-size:.75rem;color:var(--muted)">${m.Rating}</span></div></td>
+      <td class="votes-cell">${m.Votes||'—'}</td>
+    </tr>`;
+  }).join('') || '<tr><td colspan="7" style="text-align:center;padding:32px;color:var(--muted)">No movies match your filters</td></tr>';
+
+  document.getElementById('pageInfo').textContent =
+    `Showing ${start+1}–${Math.min(end,filteredMovies.length)} of ${filteredMovies.length}`;
+  renderPagination();
+}
+
+function renderPagination() {
+  const total=Math.ceil(filteredMovies.length/PAGE_SIZE);
+  let btns='';
+  for(let i=1;i<=total;i++){
+    if(i===1||i===total||Math.abs(i-currentPage)<=1)
+      btns+=`<button class="page-btn${i===currentPage?' active':''}" onclick="goPage(${i})">${i}</button>`;
+    else if(Math.abs(i-currentPage)===2 && i!==1 && i!==total)
+      btns+='<span style="color:var(--muted);padding:0 4px">…</span>';
+  }
+  document.getElementById('pageBtns').innerHTML=btns;
+}
+
+function goPage(p) { currentPage=p; renderTable(); window.scrollTo({top:0,behavior:'smooth'}); }
+
+// ── Charts ──────────────────────────────────────────────────────────────────────
+Chart.defaults.color = '#5a6282';
+Chart.defaults.borderColor = 'rgba(255,255,255,0.06)';
+Chart.defaults.font.family = "'Inter', sans-serif";
+
+function destroyChart(id) { if(charts[id]) { charts[id].destroy(); delete charts[id]; } }
+
+function renderCharts() {
+  renderRatingChart();
+  renderDecadeChart();
+  renderTop10Chart();
+  renderScatterChart();
+  renderDurationChart();
+  renderYearTrendChart();
+}
+
+// Rating dist
+function renderRatingChart() {
+  destroyChart('rating');
+  const bins = {};
+  for(let r=8.0;r<=9.4;r=+(r+0.1).toFixed(1)) bins[r.toFixed(1)]=0;
+  allMovies.forEach(m=>{ const b=(Math.floor(m.Rating*10)/10).toFixed(1); if(bins[b]!==undefined) bins[b]++; });
+  const labels=Object.keys(bins), data=Object.values(bins);
+  const grad=document.getElementById('ratingChart').getContext('2d').createLinearGradient(0,0,400,0);
+  grad.addColorStop(0,'#f5c518'); grad.addColorStop(1,'#fb923c');
+  charts['rating']=new Chart(document.getElementById('ratingChart'),{
+    type:'bar',
+    data:{ labels, datasets:[{ data, backgroundColor: labels.map((_,i)=>`hsla(${40+i*8},90%,60%,0.85)`), borderRadius:6, borderSkipped:false }]},
+    options:{ plugins:{legend:{display:false}}, scales:{
+      x:{grid:{display:false}},
+      y:{beginAtZero:true,ticks:{stepSize:1}}
+    }, animation:{duration:800} }
+  });
+}
+
+// Decade donut
+const DECADE_COLORS=['#f5c518','#fb923c','#f43f8e','#a855f7','#00e5ff','#22d3a5','#3b82f6','#ec4899','#84cc16','#f97316'];
+function renderDecadeChart() {
+  destroyChart('decade');
+  const dec={};
+  allMovies.forEach(m=>{ const d=Math.floor(m.Year/10)*10; if(d>0) dec[d]=(dec[d]||0)+1; });
+  const sorted=Object.entries(dec).sort((a,b)=>a[0]-b[0]);
+  const labels=sorted.map(([d])=>d+'s'), data=sorted.map(([,v])=>v);
+
+  charts['decade']=new Chart(document.getElementById('decadeChart'),{
+    type:'doughnut',
+    data:{ labels, datasets:[{ data, backgroundColor: DECADE_COLORS.slice(0,labels.length), borderWidth:2, borderColor:'#111425', hoverOffset:8 }]},
+    options:{
+      plugins:{ legend:{display:false}, tooltip:{ callbacks:{ label: ctx=>`${ctx.label}: ${ctx.parsed} films` } }},
+      cutout:'62%', animation:{duration:900}
+    }
+  });
+
+  document.getElementById('decadeLegend').innerHTML = labels.map((l,i)=>`
+    <div class="legend-item">
+      <div class="legend-dot" style="background:${DECADE_COLORS[i]}"></div>${l}: ${data[i]}
+    </div>`).join('');
+}
+
+// Top 10
+function renderTop10Chart() {
+  destroyChart('top10');
+  const top=allMovies.filter(m=>m.Rating>0).sort((a,b)=>b.Rating-a.Rating).slice(0,10).reverse();
+  const labels=top.map(m=>m.Title.length>28?m.Title.slice(0,27)+'…':m.Title);
+  const data=top.map(m=>m.Rating);
+  const colors=top.map((_,i)=>`hsla(${200+i*16},85%,60%,0.88)`);
+  charts['top10']=new Chart(document.getElementById('top10Chart'),{
+    type:'bar',
+    data:{ labels, datasets:[{ data, backgroundColor: colors, borderRadius:6, borderSkipped:false }]},
+    options:{
+      indexAxis:'y',
+      plugins:{ legend:{display:false}, tooltip:{ callbacks:{ label: ctx=>`Rating: ${ctx.parsed.x}` } }},
+      scales:{ x:{ min:8.0, max:9.5, grid:{color:'rgba(255,255,255,0.04)'} }, y:{ grid:{display:false} }},
+      animation:{duration:1000}
+    }
+  });
+}
+
+// Scatter
+function renderScatterChart() {
+  destroyChart('scatter');
+  const pts=allMovies.filter(m=>m.Rating>0&&m.VotesNum>0).map(m=>({x:m.VotesNum/1e6,y:m.Rating,title:m.Title}));
+  charts['scatter']=new Chart(document.getElementById('scatterChart'),{
+    type:'scatter',
+    data:{ datasets:[{ data:pts, backgroundColor:'rgba(168,85,247,0.65)', pointRadius:5, pointHoverRadius:8 }]},
+    options:{
+      plugins:{ legend:{display:false}, tooltip:{ callbacks:{ label: ctx=>`${ctx.raw.title}: ⭐${ctx.raw.y} | ${ctx.raw.x.toFixed(1)}M votes` } }},
+      scales:{
+        x:{ title:{display:true,text:'Votes (millions)',color:'#5a6282'}, grid:{color:'rgba(255,255,255,0.04)'} },
+        y:{ title:{display:true,text:'IMDb Rating',color:'#5a6282'}, min:8.0 }
+      }, animation:{duration:800}
+    }
+  });
+}
+
+// Duration
+function renderDurationChart() {
+  destroyChart('duration');
+  const bins={'<90':0,'90-120':0,'120-150':0,'150-180':0,'180+':0};
+  allMovies.forEach(m=>{
+    const d=m.DurationMins;
+    if(!d) return;
+    if(d<90) bins['<90']++;
+    else if(d<120) bins['90-120']++;
+    else if(d<150) bins['120-150']++;
+    else if(d<180) bins['150-180']++;
+    else bins['180+']++;
+  });
+  charts['duration']=new Chart(document.getElementById('durationChart'),{
+    type:'bar',
+    data:{ labels:Object.keys(bins), datasets:[{ data:Object.values(bins),
+      backgroundColor:['#22d3a5','#00e5ff','#3b82f6','#a855f7','#f43f8e'],
+      borderRadius:8, borderSkipped:false }]},
+    options:{ plugins:{legend:{display:false}}, scales:{ x:{grid:{display:false}}, y:{beginAtZero:true} }, animation:{duration:800} }
+  });
+}
+
+// Year trend
+function renderYearTrendChart() {
+  destroyChart('yearTrend');
+  const byYear={};
+  allMovies.forEach(m=>{ if(m.Year>0&&m.Rating>0){ if(!byYear[m.Year]) byYear[m.Year]=[]; byYear[m.Year].push(m.Rating); }});
+  const sorted=Object.entries(byYear).sort((a,b)=>a[0]-b[0]);
+  const labels=sorted.map(([y])=>y);
+  const data=sorted.map(([,r])=>+(r.reduce((a,b)=>a+b,0)/r.length).toFixed(2));
+  const ctx=document.getElementById('yearTrendChart').getContext('2d');
+  const grad=ctx.createLinearGradient(0,0,0,260);
+  grad.addColorStop(0,'rgba(245,197,24,0.3)'); grad.addColorStop(1,'rgba(245,197,24,0.01)');
+  charts['yearTrend']=new Chart(ctx,{
+    type:'line',
+    data:{ labels, datasets:[{ data, borderColor:'#f5c518', backgroundColor:grad, pointRadius:3, pointHoverRadius:6,
+      tension:0.4, fill:true, borderWidth:2.5 }]},
+    options:{ plugins:{legend:{display:false}}, scales:{
+      x:{ grid:{color:'rgba(255,255,255,0.04)'}, ticks:{maxTicksLimit:12} },
+      y:{ min:7.8, grid:{color:'rgba(255,255,255,0.04)'} }
+    }, animation:{duration:1000} }
+  });
+}
+
+// ── Toast ──────────────────────────────────────────────────────────────────────
+function showToast(msg) {
+  const t=document.getElementById('toast');
+  t.textContent=msg; t.classList.add('show');
+  setTimeout(()=>t.classList.remove('show'),3000);
+}
+
+// Init filter count
+document.getElementById('tableCountTag').textContent='';
+</script>
+</body>
+</html>
